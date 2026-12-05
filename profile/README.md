@@ -14,6 +14,11 @@ wakait 是一个面向 CTF 与授权安全研究的开源工具组织，信条�
 
 ## 工具矩阵
 
+<!-- Icons come in pairs tagged #gh-dark-mode-only and #gh-light-mode-only: github.com hides the
+     one that does not match the visitor's colour mode. A <picture> with prefers-color-scheme is
+     deliberately not used for them, because it follows the operating-system theme instead of
+     the GitHub theme. -->
+
 <table>
   <tr>
     <td width="63"><img src="https://raw.githubusercontent.com/wakait/.github/main/profile/assets/icon-web-dark.svg#gh-dark-mode-only" width="36" alt=""><img src="https://raw.githubusercontent.com/wakait/.github/main/profile/assets/icon-web-light.svg#gh-light-mode-only" width="36" alt=""></td>
