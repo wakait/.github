@@ -107,6 +107,9 @@ function page(theme, body) {
 <title>wakait profile preview (${theme})</title>
 <link rel="stylesheet" href="/css/${theme}.css">
 <style>
+  /* github.com applies border-box sizing to everything except images. It matters here: a cell
+     width is the whole cell, padding included. */
+  *, *::before, *::after { box-sizing: border-box; }
   body { margin: 0; background: ${background}; }
   .card {
     box-sizing: border-box;
