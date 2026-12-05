@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Regenerate every SVG under profile/assets from the palette and geometry below.
+// Regenerate every SVG in profile/assets and brand from the palette and geometry below.
 //
 //   node tools/build-assets.mjs
 //
@@ -12,7 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "profile", "assets");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const C = {
   ink: "#0E141C",
@@ -173,17 +173,23 @@ const iconFile = (name, stroke) =>
 const iconGroup = (name, x, y, size, stroke) =>
   `<g transform="translate(${x} ${y}) scale(${(size / 24).toFixed(4)})" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${iconPaths(name)}</g>`;
 
-// Shared surface: dark rounded panel with a dot grid and a warm and a cool glow.
+// Shared surface: dark rounded panel with a dot grid and a warm and a cool glow. With `bleed`
+// it fills the canvas edge to edge and loses its stroke, as a link preview needs.
 const PANEL = 3; // inset, leaves room for the stroke
-const panel = (width, height, radius) =>
-  `<rect ${attrs({ x: PANEL, y: PANEL, width: width - 2 * PANEL, height: height - 2 * PANEL, rx: radius, fill: "url(#panel)", stroke: C.line, "stroke-width": 3 })}/>` +
-  `<rect ${attrs({ x: PANEL, y: PANEL, width: width - 2 * PANEL, height: height - 2 * PANEL, rx: radius, fill: "url(#dots)", mask: "url(#dotMask)" })}/>` +
+const panelBox = (width, height, radius, bleed) => {
+  const inset = bleed ? 0 : PANEL;
+  return { x: inset, y: inset, width: width - 2 * inset, height: height - 2 * inset, rx: radius };
+};
+
+const panel = (width, height, radius, { bleed = false } = {}) =>
+  `<rect ${attrs({ ...panelBox(width, height, radius, bleed), fill: "url(#panel)", stroke: bleed ? undefined : C.line, "stroke-width": bleed ? undefined : 3 })}/>` +
+  `<rect ${attrs({ ...panelBox(width, height, radius, bleed), fill: "url(#dots)", mask: "url(#dotMask)" })}/>` +
   `<g clip-path="url(#clip)">` +
   `<ellipse cx="${width * 0.95}" cy="20" rx="${width * 0.36}" ry="${height * 0.72}" fill="url(#glowRust)"/>` +
   `<ellipse cx="${width * 0.05}" cy="${height + 20}" rx="${width * 0.33}" ry="${height * 0.68}" fill="url(#glowGo)"/>` +
   `</g>`;
 
-const panelDefs = (width, height, radius) =>
+const panelDefs = (width, height, radius, { bleed = false } = {}) =>
   defs(
     markDefs() +
       `<linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">` +
@@ -205,7 +211,7 @@ const panelDefs = (width, height, radius) =>
       `<rect width="${width}" height="${height}" fill="url(#fade)"/>` +
       `</mask>` +
       `<clipPath id="clip">` +
-      `<rect ${attrs({ x: PANEL, y: PANEL, width: width - 2 * PANEL, height: height - 2 * PANEL, rx: radius })}/>` +
+      `<rect ${attrs(panelBox(width, height, radius, bleed))}/>` +
       `</clipPath>`,
   );
 
@@ -322,7 +328,7 @@ const bannerNarrow = () =>
 // ---------- logo: the mark in a rounded tile ----------
 const logo = () => svg(512, 512, markDefs() + mark(8, 8, 496));
 
-// ---------- avatar: same W, full bleed, because GitHub crops avatars to a circle ----------
+// ---------- avatar: same W, full bleed and enlarged, because GitHub crops avatars to a circle ----------
 const avatar = () =>
   svg(
     512,
@@ -333,7 +339,7 @@ const avatar = () =>
         `</radialGradient>`,
     ) +
       `<rect width="512" height="512" fill="url(#avatar)"/>` +
-      glyph(0, 0, 512),
+      glyph(-24, -24, 560),
   );
 
 // ---------- footer: a slim brand bar that closes the page, stacked on phones ----------
@@ -373,22 +379,57 @@ const footerNarrow = () =>
       tagline(FN / 2, 434, 58, { anchor: "middle" }),
   );
 
+// ---------- social-preview: 2:1 card shown when a link to the organisation is shared ----------
+// Monospace glyphs are up to 0.61em wide (Menlo, DejaVu Sans Mono), wider than Consolas, so the
+// letter-spaced lines are sized to leave room for them before the tiles start at x = 828.
+const SW = 1280;
+const SH = 640;
+const STILE = 180;
+const SGAP = 20;
+const sGridX = SW - 72 - (2 * STILE + SGAP);
+const sGridY = (SH - (2 * STILE + SGAP)) / 2;
+const socialPreview = () =>
+  svg(
+    SW,
+    SH,
+    panelDefs(SW, SH, 0, { bleed: true }) +
+      accentGradient("accent") +
+      panel(SW, SH, 0, { bleed: true }) +
+      mark(96, 250, 150) +
+      text(290, 236, "OPEN-SOURCE CTF TOOLKIT", { size: 26, family: MONO, fill: C.faint, spacing: 5 }) +
+      text(282, 340, "wakait", { size: 128, weight: 700, fill: C.fg, spacing: -3 }) +
+      tagline(290, 412, 48) +
+      accentBar(292, 442, 210, "accent") +
+      text(290, 496, LANGUAGES.join(" · "), { size: 24, family: MONO, fill: C.faint, spacing: 3 }) +
+      DOMAINS.map(([icon, caption], index) =>
+        domainTile(sGridX + (index % 2) * (STILE + SGAP), sGridY + Math.floor(index / 2) * (STILE + SGAP), STILE, icon, caption),
+      ).join(""),
+  );
+
+// profile/assets holds what profile/README.md shows; brand/ holds what gets uploaded by hand
+// (organisation avatar and social preview), rasterised by tools/render-png.mjs.
+const ASSETS = "profile/assets";
+const BRAND = "brand";
 const files = {
-  "banner-wide.svg": bannerWide(),
-  "banner-medium.svg": bannerMedium(),
-  "banner-narrow.svg": bannerNarrow(),
-  "footer-wide.svg": footerWide(),
-  "footer-narrow.svg": footerNarrow(),
-  "logo.svg": logo(),
-  "avatar.svg": avatar(),
+  [`${ASSETS}/banner-wide.svg`]: bannerWide(),
+  [`${ASSETS}/banner-medium.svg`]: bannerMedium(),
+  [`${ASSETS}/banner-narrow.svg`]: bannerNarrow(),
+  [`${ASSETS}/footer-wide.svg`]: footerWide(),
+  [`${ASSETS}/footer-narrow.svg`]: footerNarrow(),
+  [`${BRAND}/logo.svg`]: logo(),
+  [`${BRAND}/avatar.svg`]: avatar(),
+  [`${BRAND}/social-preview.svg`]: socialPreview(),
 };
 for (const name of Object.keys(ICONS)) {
-  files[`icon-${name}-dark.svg`] = iconFile(name, "#E6EDF3");
-  files[`icon-${name}-light.svg`] = iconFile(name, "#1F2328");
+  files[`${ASSETS}/icon-${name}-dark.svg`] = iconFile(name, "#E6EDF3");
+  files[`${ASSETS}/icon-${name}-light.svg`] = iconFile(name, "#1F2328");
 }
 
-await mkdir(OUT, { recursive: true });
 await Promise.all(
-  Object.entries(files).map(([name, content]) => writeFile(join(OUT, name), content)),
+  Object.entries(files).map(async ([name, content]) => {
+    const file = join(ROOT, name);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content);
+  }),
 );
-console.log(`wrote ${Object.keys(files).length} files to ${OUT}`);
+console.log(`wrote ${Object.keys(files).length} files`);
